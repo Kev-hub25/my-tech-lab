@@ -160,6 +160,23 @@ def init_db() -> None:
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_opportunities_category ON opportunities(category)"
         )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS opportunity_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                opportunity_id INTEGER NOT NULL,
+                event_type TEXT NOT NULL,
+                from_status TEXT NOT NULL DEFAULT '',
+                to_status TEXT NOT NULL DEFAULT '',
+                detail TEXT NOT NULL DEFAULT '',
+                occurred_at TEXT NOT NULL,
+                FOREIGN KEY(opportunity_id) REFERENCES opportunities(id)
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_events_opportunity ON opportunity_events(opportunity_id, occurred_at)"
+        )
 
 
 @app.on_event("startup")
@@ -305,6 +322,14 @@ def save_opportunity(payload: dict[str, Any]) -> tuple[int, bool]:
                     utc_now(), existing["id"],
                 ),
             )
+            connection.execute(
+                """
+                INSERT INTO opportunity_events
+                (opportunity_id, event_type, detail, occurred_at)
+                VALUES (?, 'RECORD_REFRESHED', 'Duplicate identity matched; evidence and scoring fields refreshed.', ?)
+                """,
+                (existing["id"], utc_now()),
+            )
             return int(existing["id"]), False
 
         connection.execute(
@@ -315,6 +340,14 @@ def save_opportunity(payload: dict[str, Any]) -> tuple[int, bool]:
             "SELECT id FROM opportunities WHERE opportunity_key = ?",
             (payload["opportunity_key"],),
         ).fetchone()
+        connection.execute(
+            """
+            INSERT INTO opportunity_events
+            (opportunity_id, event_type, to_status, detail, occurred_at)
+            VALUES (?, 'CREATED', 'DISCOVERED', 'Opportunity entered the pipeline.', ?)
+            """,
+            (row["id"], utc_now()),
+        )
         return int(row["id"]), True
 
 
@@ -365,6 +398,14 @@ def update_status(opportunity_id: int, new_status: str) -> None:
         connection.execute(
             "UPDATE opportunities SET status = ?, updated_at = ? WHERE id = ?",
             (new_status, utc_now(), opportunity_id),
+        )
+        connection.execute(
+            """
+            INSERT INTO opportunity_events
+            (opportunity_id, event_type, from_status, to_status, detail, occurred_at)
+            VALUES (?, 'STATUS_CHANGED', ?, ?, 'Status changed through the local dashboard/API.', ?)
+            """,
+            (opportunity_id, current, new_status, utc_now()),
         )
 
 
@@ -485,6 +526,23 @@ def api_create(payload: OpportunityIn) -> JSONResponse:
         {"id": opportunity_id, "created": created, "status": "DISCOVERED"},
         status_code=201 if created else 200,
     )
+
+
+@app.get("/api/opportunities/{opportunity_id}/events")
+def api_events(opportunity_id: int) -> JSONResponse:
+    if get_opportunity(opportunity_id) is None:
+        raise HTTPException(status_code=404, detail="Opportunity not found")
+    with db() as connection:
+        rows = connection.execute(
+            """
+            SELECT event_type, from_status, to_status, detail, occurred_at
+            FROM opportunity_events
+            WHERE opportunity_id = ?
+            ORDER BY occurred_at ASC, id ASC
+            """,
+            (opportunity_id,),
+        ).fetchall()
+    return JSONResponse([dict(row) for row in rows])
 
 
 @app.get("/api/health")

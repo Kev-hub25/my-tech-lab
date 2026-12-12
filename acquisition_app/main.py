@@ -363,6 +363,8 @@ def check_qualification(row: sqlite3.Row) -> None:
         raise HTTPException(status_code=409, detail="Only verified OPEN opportunities can be qualified")
     if row["verification_status"] != "VERIFIED":
         raise HTTPException(status_code=409, detail="Verification must be VERIFIED before qualification")
+    if not row["source_url"].strip():
+        raise HTTPException(status_code=409, detail="A direct evidence/source URL is required before qualification")
     country = normalized(row["country"])
     mode = normalized(row["work_mode"])
     location = normalized(row["location"])
@@ -372,7 +374,12 @@ def check_qualification(row: sqlite3.Row) -> None:
                 status_code=409,
                 detail="Local on-site/hybrid opportunities are restricted to Dar es Salaam",
             )
-    if country != "tanzania" and mode == "remote":
+    if country != "tanzania":
+        if mode != "remote":
+            raise HTTPException(
+                status_code=409,
+                detail="International opportunities must be fully remote for this candidate",
+            )
         if row["tanzania_eligible"] != "YES":
             raise HTTPException(
                 status_code=409,

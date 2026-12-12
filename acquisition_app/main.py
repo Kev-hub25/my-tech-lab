@@ -457,9 +457,9 @@ def dashboard(
     opportunities = fetch_opportunities(status, category)
     categories = sorted({item["category"] for item in fetch_opportunities()})
     return templates.TemplateResponse(
-        "dashboard.html",
-        {
-            "request": request,
+        request=request,
+        name="dashboard.html",
+        context={
             "opportunities": opportunities,
             "stats": dashboard_stats(),
             "statuses": STATUSES,

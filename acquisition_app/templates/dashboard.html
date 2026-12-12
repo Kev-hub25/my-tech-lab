@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Opportunity Acquisition Desk</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <p class="eyebrow">LOCAL-FIRST WORKSPACE</p>
+      <h1>Opportunity Acquisition Desk</h1>
+      <p class="subhead">Discover → Verify → Qualify → Draft → Approve → Track → Learn</p>
+    </div>
+    <span class="local-pill">Private · Local database</span>
+  </header>
+
+  <main class="page">
+    <section class="metrics">
+      <article><span>Total records</span><strong>{{ stats.total }}</strong></article>
+      <article><span>Active pipeline</span><strong>{{ stats.active }}</strong></article>
+      <article><span>Approval queue</span><strong>{{ stats.review }}</strong></article>
+      <article><span>Won</span><strong>{{ stats.won }}</strong></article>
+    </section>
+
+    <section class="panel">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">INTAKE</p>
+          <h2>Add an opportunity</h2>
+        </div>
+        <p class="hint">Add evidence first. Unknown fields stay unknown; never guess.</p>
+      </div>
+      <form method="post" action="/opportunities" class="form-grid">
+        <label>Category
+          <select name="category" required>
+            <option>Employment</option><option>Freelance</option><option>Client prospect</option>
+            <option>Tender / contract</option><option>Other income</option>
+          </select>
+        </label>
+        <label>Opportunity / role title<input name="title" required maxlength="240"></label>
+        <label>Employer / client<input name="organization" required maxlength="240"></label>
+        <label>Country<input name="country" value="Tanzania"></label>
+        <label>Location<input name="location" placeholder="Dar es Salaam, Tanzania"></label>
+        <label>Work mode
+          <select name="work_mode"><option>Unknown</option><option>On-site</option><option>Hybrid</option><option>Remote</option><option>In-person</option></select>
+        </label>
+        <label>Tanzania eligibility
+          <select name="tanzania_eligible"><option>UNKNOWN</option><option>YES</option><option>NO</option></select>
+        </label>
+        <label>Source name<input name="source_name"></label>
+        <label class="wide">Original source URL<input name="source_url" type="url" placeholder="https://..." ></label>
+        <label>Deadline<input name="deadline" type="date"></label>
+        <label>Compensation / rate<input name="compensation" placeholder="As published; leave blank if unknown"></label>
+        <label>Hours / contract length<input name="hours"></label>
+        <label>Open status
+          <select name="open_status"><option>UNKNOWN</option><option>OPEN</option><option>CLOSED</option></select>
+        </label>
+        <label>Verification
+          <select name="verification_status"><option>UNVERIFIED</option><option>PARTIALLY_VERIFIED</option><option>VERIFIED</option></select>
+        </label>
+
+        <div class="score-group">
+          <p class="eyebrow">SCORING · 0–10</p>
+          <div class="score-grid">
+            <label>Candidate fit<input type="number" name="candidate_fit" min="0" max="10" value="0"></label>
+            <label>Evidence confidence<input type="number" name="evidence_confidence" min="0" max="10" value="0"></label>
+            <label>Financial value<input type="number" name="financial_value" min="0" max="10" value="0"></label>
+            <label>Win likelihood<input type="number" name="win_likelihood" min="0" max="10" value="0"></label>
+            <label>Time-to-income<input type="number" name="time_to_income" min="0" max="10" value="0"></label>
+            <label>Effort efficiency<input type="number" name="effort_efficiency" min="0" max="10" value="0"></label>
+            <label>Risk control<input type="number" name="risk_control" min="0" max="10" value="0"></label>
+          </div>
+          <p class="hint">Risk control: 10 = low risk / well controlled. Evidence confidence is recorded separately from attractiveness.</p>
+        </div>
+        <label class="wide">Requirements gaps<textarea name="requirements_gap" rows="2"></textarea></label>
+        <label class="wide">Kill criteria / reasons to reject<textarea name="kill_criteria" rows="2"></textarea></label>
+        <label class="wide">Next action<input name="next_action"></label>
+        <label class="wide">Gmail draft URL<input name="draft_url" type="url" placeholder="Paste the saved draft link, if one exists"></label>
+        <label class="wide">Evidence / notes<textarea name="notes" rows="3"></textarea></label>
+        <div class="form-actions"><button type="submit">Save to pipeline</button></div>
+      </form>
+    </section>
+
+    <section class="panel">
+      <div class="section-head">
+        <div><p class="eyebrow">PIPELINE</p><h2>Opportunity register</h2></div>
+        <form method="get" action="/" class="filters">
+          <select name="status"><option value="">All statuses</option>{% for item in statuses %}<option value="{{ item }}" {% if selected_status == item %}selected{% endif %}>{{ item.replace('_',' ') }}</option>{% endfor %}</select>
+          <select name="category"><option value="">All categories</option>{% for item in categories %}<option value="{{ item }}" {% if selected_category == item %}selected{% endif %}>{{ item }}</option>{% endfor %}</select>
+          <button class="secondary" type="submit">Filter</button>
+        </form>
+      </div>
+      {% if opportunities %}
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Opportunity</th><th>Location / mode</th><th>Evidence</th><th>Score</th><th>Status</th><th>Next action</th></tr></thead>
+          <tbody>
+          {% for item in opportunities %}
+            <tr>
+              <td>
+                <strong>{{ item.title }}</strong>
+                <span class="muted">{{ item.organization }} · {{ item.category }}</span>
+                {% if item.source_url %}<a href="{{ item.source_url }}" target="_blank" rel="noopener">Original source ↗</a>{% endif %}
+                {% if item.draft_url %}<a href="{{ item.draft_url }}" target="_blank" rel="noopener">Gmail draft ↗</a>{% endif %}
+              </td>
+              <td>{{ item.location or '—' }}<span class="muted">{{ item.country }} · {{ item.work_mode }}</span></td>
+              <td><span class="status-text">{{ item.verification_status.replace('_',' ') }}</span><span class="muted">Confidence {{ item.evidence_confidence }}/10</span></td>
+              <td><strong>{{ "%.1f"|format(item.attractiveness_score) }}</strong><span class="muted">/ 100</span></td>
+              <td>
+                <span class="status-pill">{{ item.status.replace('_',' ') }}</span>
+                <form method="post" action="/opportunities/{{ item.id }}/status" class="status-form">
+                  <select name="status" aria-label="Change status">{% for s in statuses %}<option value="{{ s }}" {% if item.status == s %}selected{% endif %}>{{ s.replace('_',' ') }}</option>{% endfor %}</select>
+                  <button class="secondary small" type="submit">Update</button>
+                </form>
+              </td>
+              <td>{{ item.next_action or '—' }}{% if item.requirements_gap %}<span class="muted">Gap: {{ item.requirements_gap }}</span>{% endif %}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+        <div class="empty"><strong>No records yet.</strong><span>Use the intake form above or the API to add verified opportunities.</span></div>
+      {% endif %}
+    </section>
+
+    <footer>
+      <p>Human approval is mandatory. This app never sends email, submits applications, contacts prospects, or spends money.</p>
+      <p>Run locally on 127.0.0.1 only. Do not expose this workspace to the public internet without authentication and security review.</p>
+    </footer>
+  </main>
+</body>
+</html>
